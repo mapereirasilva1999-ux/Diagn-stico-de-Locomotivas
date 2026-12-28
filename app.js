@@ -25,7 +25,8 @@ const ZONA = [
   ['alternador', 'Alternador e carregamento', ['Falha ao carregar', 'Carregamento inadequado'], 519, 112], ['motor', 'Motor diesel', ['Motor'], 696, 90],
   ['auxiliar', 'Sistema auxiliar', ['Sistema auxiliar'], 872, 112], ['hep', 'HEP, energia para o trem', ['HEP'], 1035, 188], ['truque', 'Truques e motores de tração', ['Tração'], 960, 322]
 ];
-const CONFLITO = { 710: 'Na lista da EM2000, 710 é roda motriz bloqueada. A carta de fluxo que usa o código 710 trata de problemas de partida do motor, outra falha. Por isso o app não liga esta mensagem àquela árvore.' };
+let INDICE = {}; // índice do guia EMD de 2003: código -> [mensagem, cartas, 1 se a lista de 2009 usa o código para outra falha]
+const conflito = m => !m.arq && INDICE[m.c]?.[2] ? `No guia da EMD de 2003, o código ${m.c} é “${INDICE[m.c][0]}”. Na lista de mensagens de 2009 ele é outra falha. Por isso o app não liga esta mensagem à carta daquele código.` : '';
 const NAV = [['inicio', 'Início', 'casa'], ['guia', 'Guia', 'guia'], ['historico', 'Histórico', 'hist'], ['painel', 'Painel', 'painel'], ['manual', 'Manual', 'manual'], ['admin', 'Admin', 'admin']];
 
 let BASE = [], MSGS = [], MANUAL = [], FL = {}, HIST = [], IMPS = [], db = null, dbState = 'esperando', downloads = null;
@@ -62,7 +63,7 @@ function juntar() {
   CLASSES = [...new Set(IDX.map(m => m.cl))].sort((a, b) => a.localeCompare(b));
 }
 const ativos = () => Object.values(FL).filter(f => f.st !== 'rascunho');
-const fluxosDe = m => CONFLITO[m.c] && !m.arq ? [] : (FCOD[m.c] || []);
+const fluxosDe = m => conflito(m) ? [] : (FCOD[m.c] || []);
 let GEMEA = null;
 const gemeas = m => { // mesmo texto em inglês, outro código, com carta própria
   GEMEA ??= IDX.filter(x => fluxosDe(x).length); const t = m.en.replace(/\W+/g, ' ').trim(); if (!t || fluxosDe(m).length) return [];
@@ -73,11 +74,12 @@ const gemeas = m => { // mesmo texto em inglês, outro código, com carta própr
 const filhos = n => n.k === 'q' ? n.o.map(o => o.to) : n.k === 'a' ? [n.to] : [];
 function finais(f, de, tipos = 'cvr') {
   const v = new Set(), p = [de], r = new Map();
-  while (p.length) { const i = p.pop(), n = f.nodes[i]; if (!n || v.has(i)) continue; v.add(i); if (n.k === 'f' && n.c && tipos.includes(n.t)) r.set(n.c, i); p.push(...filhos(n)); }
+  while (p.length) { const i = p.pop(), n = f.nodes[i]; if (!n || v.has(i)) continue; v.add(i); if (n.k === 'f' && n.c && tipos.includes(n.t)) r.set(n.c, i); if (n.k === 'a' && n.c && tipos.includes('v')) r.set(n.c, i); p.push(...filhos(n)); }
   return r;
 }
 const noh = () => { const r = S.run; return r && FL[r.fid]?.nodes[r.cur]; };
-const fonte = (f, n) => n.src || (f.file ? `${f.ref.split(',')[0]}, página ${n.pg} da carta. Tradução dos manuais EMD, página ${n.pdf} do PDF.` : f.fonte || 'Fonte não informada');
+const fonte = (f, n) => n.src || (f.nova ? `${f.ref.split(',')[0]}, página ${n.pg}, do guia EMD N00015EP. Arquivo ${f.file}.` : f.file ? `${f.ref.split(',')[0]}, página ${n.pg} da carta. Tradução dos manuais EMD, página ${n.pdf} do PDF.` : f.fonte || 'Fonte não informada');
+const original = n => n.en?.length && n.en[0] !== 'End' ? `<details class="orig"><summary>${ic('doc')}Ver o texto original em inglês</summary><div lang="en">${n.en.map(t => `<p>${esc(t)}</p>`).join('')}</div></details>` : '';
 const pre = L => L.map(t => t.startsWith('• ') ? `<p class="b">${esc(t.slice(2))}</p>` : `<p>${esc(t)}</p>`).join('');
 
 /* ---------- telas ---------- */
@@ -86,16 +88,21 @@ function nav() {
     NAV.map(([v, t, i]) => `<button data-a="ir" data-v="${v}" ${S.view === v ? 'aria-current="page"' : ''}>${ic(i)}${t}</button>`).join('');
 }
 const linhaMsg = m => { const n = fluxosDe(m).length; return `<button class="msg" data-a="msg" data-k="${m.k}"><span class="c">${esc(m.c)}</span><span><span class="t">${esc(m.pt)}</span><br><span class="e">${esc(m.en)}</span></span>${n ? `<span class="chip o">${ic('guia')}Com árvore</span>` : `<span class="chip n">${esc(m.cl)}</span>`}</button>`; };
-const cartao = f => `<button class="tree" data-a="abrir" data-id="${f.id}"><span><span class="cod">${f.codes.length ? 'Código ' + esc(f.codes.join(', ')) : 'Sem código'}</span><h3>${esc(f.t)}</h3></span><span class="row"><span class="chip">${esc(f.g)}</span>${f.id === 'fc1' && !f.rev ? '<span class="chip h">Código em conflito</span>' : ''}<span class="mut sm">${Object.values(f.nodes).filter(n => n.k === 'q').length || 'Sem'} ${Object.values(f.nodes).filter(n => n.k === 'q').length === 1 ? 'pergunta' : 'perguntas'}</span></span></button>`;
+const cods = (f, n = 6) => f.codes.length > n + 1 ? f.codes.slice(0, n).join(', ') + ` e mais ${f.codes.length - n}` : f.codes.join(', ');
+const cartao = f => `<button class="tree" data-a="abrir" data-id="${f.id}"><span><span class="cod">${f.codes.length ? 'Código ' + (f.codes.includes(S.f.q.trim()) ? esc(S.f.q.trim()) + (f.codes.length > 1 ? ` e mais ${f.codes.length - 1}` : '') : esc(cods(f))) : 'Sem código'}</span><h3>${esc(f.t)}</h3>${f.codes.includes(S.f.q.trim()) && INDICE[S.f.q.trim()] ? `<span class="e">${esc(INDICE[S.f.q.trim()][0])}</span>` : ''}</span><span class="row"><span class="chip">${esc(f.g)}</span><span class="mut sm">${Object.values(f.nodes).filter(n => n.k === 'q').length || 'Sem'} ${Object.values(f.nodes).filter(n => n.k === 'q').length === 1 ? 'pergunta' : 'perguntas'}</span></span></button>`;
 function buscar() {
   const { q, cls, tipo, arv, zona } = S.f, ts = norm(q).split(/[\s,;]+/).filter(Boolean), z = ZONA.find(x => x[0] === zona);
-  const fl = q ? ativos().map(f => { const s = norm([f.codes.join(' '), f.t, f.orig, f.g, f.sy, f.models.join(' '), f.models.join(' ').replace(/ /g, '')].join(' ')); return [f, ts.every(t => s.includes(t)), f.codes.includes(q.trim())]; }).filter(x => x[1]).sort((a, b) => b[2] - a[2]).map(x => x[0]) : [];
+  const fl = q ? ativos().map(f => { const s = norm([f.codes.join(' '), f.t, f.orig, f.g, f.sy, f.models.join(' '), f.models.join(' ').replace(/ /g, '')].join(' ')); const k = q.trim(); return [f, /^\d+$/.test(k) ? f.codes.includes(k) : ts.every(t => s.includes(t)), f.codes.includes(k)]; }).filter(x => x[1]).sort((a, b) => b[2] - a[2]).map(x => x[0]) : [];
   const ms = IDX.filter(m => ts.every(t => m.s.includes(t)) && (!cls || m.cl === cls) && (!tipo || m.tp === tipo) && (!z || z[2].includes(m.cl)) && (!arv || fluxosDe(m).length));
   const c = q.trim(); if (/^\d+$/.test(c)) ms.sort((a, b) => (b.c === c) - (a.c === c) || b.c.startsWith(c) - a.c.startsWith(c));
   return { fl, ms };
 }
 const filtrando = () => S.f.q || S.f.cls || S.f.tipo || S.f.arv || S.f.zona;
 const caixa = (cls = '') => `<form class="find ${cls}" data-s="busca" role="search">${ic('busca')}<input id="q" type="search" autocomplete="off" aria-label="Pesquisar código, mensagem, equipamento ou sintoma" placeholder="Código, mensagem ou sintoma" value="${esc(S.f.q)}"><button class="btn p" type="submit"><span>Pesquisar</span>${ic('seta')}</button></form>`;
+const porSistema = todas => {
+  const G = {}; ativos().filter(f => todas || Object.keys(f.nodes).length > 1).forEach(f => (G[f.g || 'Outros'] ??= []).push(f));
+  return Object.keys(G).sort((a, b) => a.localeCompare(b)).map(g => `<section class="grupo"><h3>${esc(g)} <span class="mut">${G[g].length}</span></h3><div class="trees">${G[g].map(cartao).join('')}</div></section>`).join('');
+};
 function inicio() {
   if (filtrando()) return resultados();
   const r = S.run, cont = r && r.path && !r.fim && FL[r.fid];
@@ -103,7 +110,7 @@ function inicio() {
   <div class="ex">${['997', 'não dá partida', 'sem carga', 'óleo', 'disjuntor'].map(t => `<button data-a="ex" data-q="${t}">${t}</button>`).join('')}</div></div><div class="scene" id="scene"></div></section>
   <section class="sys"><div class="in"><ul>${ZONA.map(z => `<li><button data-a="zona" data-z="${z[0]}"><b>${nf(contaZona(z))}</b>${z[1]}</button></li>`).join('')}</ul><small>Mensagens da EM2000 por sistema. O app agrupou as classes de falha da planilha; o desenho é ilustrativo e sem escala.</small></div></section>
   <div class="wrap">${cont ? `<div class="note"><span>${ic('guia')}</span><div class="row sp"><p><b>Diagnóstico em andamento:</b> ${esc(cont.t)}</p><button class="btn p" data-a="ir" data-v="guia">Continuar</button></div></div>` : ''}
-  <div class="row sp"><h2>Diagnósticos guiados</h2><span class="mut">${ativos().length} árvores, com a fonte em cada passo</span></div><div class="trees">${ativos().filter(f => Object.keys(f.nodes).length > 1).map(cartao).join('')}</div></div>`;
+  <div class="row sp"><h2>Diagnósticos guiados</h2><span class="mut">${ativos().length} árvores, com a fonte em cada passo</span></div>${porSistema()}</div>`;
   $('#scene').append($('#loco').content.cloneNode(true)); trem();
 }
 const contaZona = z => IDX.filter(m => z[2].includes(m.cl)).length;
@@ -134,8 +141,8 @@ function abrirMsg(k) {
   dlg.innerHTML = `<div class="dl"><div class="row sp"><span class="code">${esc(m.c)}</span><button class="btn" data-a="fechar" aria-label="Fechar">${ic('x')}</button></div>
   <div><h2>${esc(m.pt)}</h2><p class="mut" style="margin-top:8px" lang="en">${esc(m.en)}</p></div>
   ${para ? `<div class="note h">${ic('alerta')}<p><b>A própria mensagem manda parar o trem.</b> Siga o procedimento operacional da sua ferrovia antes de investigar.</p></div>` : ''}
-  ${CONFLITO[m.c] && !m.arq ? `<div class="note h">${ic('alerta')}<p>${esc(CONFLITO[m.c])}</p></div>` : ''}
-  ${fs.map(i => `<button class="btn p" data-a="abrir" data-id="${i}">${ic('guia')}Iniciar diagnóstico guiado</button>`).join('')}
+  ${conflito(m) ? `<div class="note h">${ic('alerta')}<p>${esc(conflito(m))}</p></div>` : ''}
+  ${fs.map(i => `<button class="btn p" data-a="abrir" data-id="${i}" data-c="${esc(m.c)}">${ic('guia')}Iniciar diagnóstico guiado</button>`).join('')}
   ${g.length ? `<div class="note">${ic('guia')}<div><p>Outro código com exatamente a mesma mensagem tem árvore. Confirme se ela vale para a sua locomotiva.</p>${g.map(i => `<p><button class="btn" data-a="abrir" data-id="${i}">${esc(FL[i].t)}</button></p>`).join('')}</div></div>` : ''}
   ${!fs.length ? `<div class="note h">${ic('duvida')}<div><p><b>Não é possível determinar a causa com a base atual.</b></p><p>A base traz só o texto desta mensagem, sem causas nem procedimento. Acione o responsável técnico e registre o que for encontrado.</p></div></div><button class="btn" data-a="semarvore" data-k="${k}">${ic('mais')}Registrar ocorrência</button>` : ''}
   ${terra ? `<button class="btn" data-a="secao" data-n="4">${ic('manual')}Ler a seção 15 do manual, circuito do relé de terra</button>` : ''}
@@ -148,14 +155,14 @@ function abrirMsg(k) {
 /* ---------- guia ---------- */
 function guia() {
   const r = S.run;
-  if (!r) return main.innerHTML = `<div class="wrap"><h1>Escolha um diagnóstico</h1><p>Cada árvore segue uma carta de fluxo da base. Se você tem um código, <button data-a="ir" data-v="inicio" style="color:var(--blue);text-decoration:underline;padding:0">pesquise por ele</button>.</p><div class="trees">${ativos().map(cartao).join('')}</div></div>`;
+  if (!r) return main.innerHTML = `<div class="wrap"><h1>Escolha um diagnóstico</h1><p>Cada árvore segue uma carta de fluxo da base. Se você tem um código, <button data-a="ir" data-v="inicio" style="color:var(--blue);text-decoration:underline;padding:0">pesquise por ele</button>.</p>${porSistema(1)}</div>`;
   const f = FL[r.fid];
   if (r.semarv) return registro(null, r);
   if (!r.path) return preparo(f, r);
   if (r.fim) return conclusao(f, r);
   passo(f, r);
 }
-const topo = (f, r, extra = '') => `<header class="gbar"><div class="in"><div class="row sp"><div class="row" style="flex:1">${f.codes.map(c => `<span class="chip">Código ${esc(c)}</span>`).join('')}<span class="chip">${esc(f.g)}</span>${f.rev ? '<span class="chip">Editada no app</span>' : ''}</div><button class="btn" data-a="sair">${ic('x')}Sair</button></div><h1>${esc(f.t)}</h1>${extra || '<div style="height:14px"></div>'}</div></header>`;
+const topo = (f, r, extra = '') => `<header class="gbar"><div class="in"><div class="row sp"><div class="row" style="flex:1">${f.codes.length ? `<span class="chip">Código ${esc(cods(f, 4))}</span>` : ''}<span class="chip">${esc(f.g)}</span>${f.rev ? '<span class="chip">Editada no app</span>' : ''}</div><button class="btn" data-a="sair">${ic('x')}Sair</button></div><h1>${esc(f.t)}</h1>${extra || '<div style="height:14px"></div>'}</div></header>`;
 function trilha(f, r) {
   return `<div class="track"><ol>${r.path.map((p, i) => `<li><button data-a="voltarpara" data-i="${i}" title="Voltar a esta pergunta"><i>${i + 1}</i>${esc(p.a.length > 26 ? p.a.slice(0, 25) + '…' : p.a)}</button></li>`).join('')}<li class="now" id="agora"><span class="st" aria-current="step"><i>${r.path.length + 1}</i>${r.fim ? 'Conclusão' : 'Agora'}</span></li>${r.fim ? '' : '<li class="fut"><span class="st"><i></i></span></li>'}</ol></div>`;
 }
@@ -166,7 +173,7 @@ function preparo(f, r) {
   <div class="note h">${ic('escudo')}<div><p><b>Este app orienta a investigação. Ele não substitui o procedimento da sua empresa.</b></p><p>Bloqueio de energia, imobilização da locomotiva, EPI e autorização de trabalho seguem as regras da sua ferrovia. Se alguma verificação não puder ser feita com segurança, pare.</p></div></div>
   <div class="form"><label class="f">Número da locomotiva<input id="r-loco" value="${esc(r.loco)}" autocomplete="off"></label><label class="f">Seu nome<input id="r-tec" value="${esc(S.tec)}" autocomplete="name"></label></div>
   <div class="ans"><button data-a="autorizado">Sim, com procedimento${ic('seta')}</button><button data-a="naoaut">Não${ic('x')}</button></div></div>
-  <aside class="side">${f.models.length ? `<section><h3>Modelos citados nesta carta</h3><div class="row">${f.models.map(m => `<span class="chip">${esc(m)}</span>`).join('')}</div></section>` : ''}${causas(f, r)}<p class="src">${ic('doc')}<span>${f.file ? `${esc(f.ref)}. Original: ${esc(f.orig)}` : esc(f.fonte || '')}</span></p></aside></div></div>`;
+  <aside class="side">${f.models.length ? `<section><h3>Modelos citados nesta carta</h3><div class="row">${f.models.map(m => `<span class="chip">${esc(m)}</span>`).join('')}</div></section>` : ''}${causas(f, r)}${f.codes.length > 5 ? `<details class="orig"><summary>${ic('doc')}Ver os ${f.codes.length} códigos desta carta</summary><div><p>${esc(f.codes.join(', '))}</p></div></details>` : ''}<p class="src">${ic('doc')}<span>${f.file ? `${esc(f.ref)}. Original: ${esc(f.orig)}` : esc(f.fonte || '')}</span></p></aside></div></div>`;
 }
 function causas(f, r) {
   const t = finais(f, f.root), v = r.path && !r.fim ? finais(f, r.cur) : t;
@@ -179,11 +186,11 @@ const riscos = n => n.rk?.length ? `<div class="row">${n.rk.map(k => `<span clas
 function passo(f, r) {
   const n = f.nodes[r.cur];
   main.innerHTML = topo(f, r, trilha(f, r)) + `<div class="wrap"><div class="guide"><div class="step">
-  ${cuidado(f)}${n.w ? `<div class="note h">${ic('alerta')}<p><b>Possível erro na fonte.</b> ${esc(n.w)}</p></div>` : ''}
+  ${cuidado(f)}${n.w ? `<div class="note h">${ic('alerta')}<p><b>Atenção ao original.</b> ${esc(n.w)}</p></div>` : ''}
   <h2 class="q">${n.k === 'q' ? esc(n.q) : 'Faça esta verificação'}</h2>${riscos(n)}${n.pre.length ? `<div class="pre">${n.k === 'q' ? '<h4>Antes de responder</h4>' : ''}${pre(n.pre)}</div>` : ''}
   <div class="ans fixo">${n.k === 'q' ? n.o.map((o, i) => `<button data-a="resp" data-i="${i}">${esc(o.l)}${ic('seta')}</button>`).join('') : `<button data-a="feito">Feito, continuar${ic('seta')}</button>`}</div>
   <div class="row sp">${r.path.length ? `<button class="btn" data-a="voltar">${ic('volta')}Pergunta anterior</button>` : `<button class="btn" data-a="preparo">${ic('volta')}Voltar ao início</button>`}<button class="btn" data-a="naosei">${ic('duvida')}Não consigo verificar</button></div>
-  <p class="src">${ic('doc')}<span>${esc(fonte(f, n))}</span></p></div><aside class="side">${causas(f, r)}</aside></div></div>`;
+  ${original(n)}<p class="src">${ic('doc')}<span>${esc(fonte(f, n))}</span></p></div><aside class="side">${causas(f, r)}</aside></div></div>`;
   $('#agora')?.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
 function conclusao(f, r) {
@@ -191,12 +198,12 @@ function conclusao(f, r) {
   main.innerHTML = topo(f, r, trilha(f, r)) + `<div class="wrap"><div class="guide"><div class="step">
   <div class="end ${t}"><div class="row">${ic(k[1])}<b>${k[0]}</b></div>${!semDet && n.c ? `<div class="big">${esc(n.c)}</div>` : semDet ? `<div class="big">${r.naoaut ? 'Pare e acione quem pode fazer' : 'A verificação ficou em aberto'}</div>` : ''}
   <p>${t === 'c' ? 'Confirme antes de trocar qualquer peça. A base aponta este item para as respostas que você deu.' : t === 'v' ? 'A base não aponta uma só. Verifique cada item listado.' : t === 'r' ? 'Este é o item verificado ou trocado logo antes de a falha sumir.' : t === 'e' ? (n.lk ? 'A continuação está neste app.' : 'Este documento não está na base fornecida. Consulte o manual da sua oficina.') : semDet ? (r.naoaut ? 'Sem autorização e procedimento, o app não segue adiante. Passe o caso ao responsável técnico.' : 'Sem esta resposta, a base não permite escolher um caminho.') : t === 'x' ? 'A base não oferece outra verificação a partir daqui. Se a falha voltar, refaça o diagnóstico.' : 'A base manda relatar o caso à EMD.'}</p>
-  <div class="row">${(n.lk || []).filter(i => t === 'e' && FL[i]).map(i => `<button class="btn" data-a="abrir" data-id="${i}">${esc(FL[i].codes.join(', '))}: ${esc(FL[i].t)}</button>`).join('')}${n.rs ? '<button class="btn" data-a="recomecar">Recomeçar a carta</button>' : ''}${f.id === 'fc3' && t === 'e' ? '<button class="btn" data-a="ir" data-v="inicio">Pesquisar o outro código</button>' : ''}</div></div>
-  ${cuidado(f)}${n.w && !semDet ? `<div class="note h">${ic('alerta')}<p><b>Possível erro na fonte.</b> ${esc(n.w)}</p></div>` : ''}
+  <div class="row">${(n.lk || []).filter(i => t === 'e' && FL[i]).map(i => `<button class="btn" data-a="abrir" data-id="${i}">${esc(FL[i].t)}</button>`).join('')}${n.rs ? '<button class="btn" data-a="recomecar">Recomeçar a carta</button>' : ''}${f.id === 'fc3' && t === 'e' ? '<button class="btn" data-a="ir" data-v="inicio">Pesquisar o outro código</button>' : ''}</div></div>
+  ${cuidado(f)}${n.w && !semDet ? `<div class="note h">${ic('alerta')}<p><b>Atenção ao original.</b> ${esc(n.w)}</p></div>` : ''}
   ${t === 'r' && nant?.pre.length ? `<div class="pre"><h4>Última ação feita</h4>${pre(nant.pre)}</div>` : ''}
   ${!semDet ? `${riscos(n)}<div class="pre"><h4>O que a base diz</h4>${pre(n.pre)}</div>` : ''}
   ${semDet ? `<div class="pre"><h4>Pergunta sem resposta</h4><p>${esc(n.q || n.pre[0])}</p>${resta.length ? `<h4>Causas ainda possíveis</h4>${resta.map(c => `<p class="b">${esc(c)}</p>`).join('')}` : ''}</div>` : ''}
-  <p class="src">${ic('doc')}<span>${esc(fonte(f, n))}</span></p>
+  ${original(n)}<p class="src">${ic('doc')}<span>${esc(fonte(f, n))}</span></p>
   ${formReg(r, t)}
   <div class="row"><button class="btn" data-a="voltar">${ic('volta')}Voltar à pergunta anterior</button></div></div>
   <aside class="side"><section><h3>Caminho percorrido</h3><ul>${r.path.map(p => `<li>${ic('ok')}<span>${esc(p.q)} <b>${esc(p.a)}</b></span></li>`).join('') || '<li>Nenhuma pergunta respondida</li>'}</ul></section></aside></div></div>`;
@@ -212,11 +219,11 @@ function formReg(r, t) {
 function registro(_, r) {
   main.innerHTML = `<div class="wrap" style="max-width:860px"><div class="row sp"><h1>Registrar ocorrência</h1><button class="btn" data-a="sair">${ic('x')}Sair</button></div><div class="note h">${ic('duvida')}<div><p><b>${r.code ? 'Código ' + esc(r.code) + ': ' : ''}${esc(r.titulo)}</b></p><p>A base não tem causa nem procedimento para esta falha. O que você registrar aqui aparece no painel como prioridade para criar uma nova árvore.</p></div></div>${formReg(r, 'i')}</div>`;
 }
-function iniciar(id) { dlg.close(); const f = FL[id]; S.run = { fid: id, loco: S.run?.loco || '', nota: '', causa: '', conf: 'aberto', ini: Date.now() }; ir('guia'); if (Object.keys(f.nodes).length === 1) { S.run.path = []; S.run.cur = f.root; S.run.fim = f.nodes[f.root].t; pintar(); } }
+function iniciar(id, c = S.f.q.trim()) { dlg.close(); const f = FL[id]; S.run = { fid: id, code: f.codes.includes(c) ? c : '', loco: S.run?.loco || '', nota: '', causa: '', conf: 'aberto', ini: Date.now() }; ir('guia'); if (Object.keys(f.nodes).length === 1) { S.run.path = []; S.run.cur = f.root; S.run.fim = f.nodes[f.root].t; pintar(); } }
 function chegar(id) { const r = S.run, n = FL[r.fid].nodes[id]; r.cur = id; r.fim = n.k === 'f' ? n.t : null; r.salvo = false; r.dur ??= 0; if (r.fim) r.dur = Math.round((Date.now() - r.ini) / 1000); pintar(true); }
 async function registrar() {
   const r = S.run, f = FL[r.fid], n = r.semarv ? null : f.nodes[r.cur], b = $('#b-reg'); lerCampos(); b.disabled = true; b.textContent = 'Salvando…';
-  const reg = { id: 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), em: new Date().toISOString(), fid: r.fid || '', cod: r.semarv ? r.code : f.codes.join(', '), titulo: r.semarv ? r.titulo : f.t, sis: r.semarv ? r.sis : f.g, loco: r.loco.trim(), tec: S.tec.trim(), res: r.fim || 'i', causa: r.semarv || (r.fim === 'i' && n.k !== 'f') ? '' : n.c || '', campo: r.causa.trim(), nota: r.nota.trim(), conf: 'cvre'.includes(r.fim || 'i') || r.semarv ? r.conf : 'aberto', dur: r.semarv ? 0 : r.dur, aut: !r.naoaut, fonte: r.semarv ? r.fonte : fonte(f, n), rev: f?.rev || 0, path: (r.path || []).map(p => ({ q: p.q, a: p.a, f: p.f })) };
+  const reg = { id: 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), em: new Date().toISOString(), fid: r.fid || '', cod: r.semarv ? r.code : r.code || cods(f), titulo: r.semarv ? r.titulo : f.t, sis: r.semarv ? r.sis : f.g, loco: r.loco.trim(), tec: S.tec.trim(), res: r.fim || 'i', causa: r.semarv || (r.fim === 'i' && n.k !== 'f') ? '' : n.c || '', campo: r.causa.trim(), nota: r.nota.trim(), conf: 'cvre'.includes(r.fim || 'i') || r.semarv ? r.conf : 'aberto', dur: r.semarv ? 0 : r.dur, aut: !r.naoaut, fonte: r.semarv ? r.fonte : fonte(f, n), rev: f?.rev || 0, path: (r.path || []).map(p => ({ q: p.q, a: p.a, f: p.f })) };
   const s = await gravar('historico', reg.id, reg); avisoGravado(s); if (s === 'erro') return pintar(); r.salvo = true; LS.set('dl-run', null); if (r.semarv) { S.run = null; ir('historico'); } else pintar();
 }
 
@@ -267,7 +274,7 @@ function manres() {
   const ts = norm(S.mq).trim(), el = $('#mres'), s = MANUAL[S.man];
   const bl = b => { const t = esc(b[1]); return b[0] === 'h' ? `<h3>${t}</h3>` : b[0] === 'n' ? `<div class="note">${ic('alerta')}<p>${t}</p></div>` : `<p class="${b[0] === 'l' ? 'l' : ''}" style="margin-left:${b[3] * 18}px">${t}</p>`; };
   if (ts.length > 2) { const r = MANUAL.flatMap((x, i) => x.b.filter(b => norm(b[1]).includes(ts)).map(b => [x, i, b])); el.innerHTML = `<p class="mut">${r.length} trechos</p><div class="man">${r.slice(0, 60).map(([x, i, b]) => `<div style="border-bottom:1px solid var(--line);padding-bottom:12px"><button data-a="secao" data-n="${i}" style="color:var(--blue);padding:6px 0;font-weight:600">${esc(x.t)}, página ${b[2]}</button><p>${esc(b[1])}</p></div>`).join('')}</div>`; return; }
-  el.innerHTML = `<div class="tabs" role="tablist">${MANUAL.map((x, i) => `<button role="tab" data-a="secao" data-n="${i}" aria-selected="${i === S.man}">${['8. Limpeza', '12. Inspeção', '14. Alta tensão', '14. Ensaios de motores', '15. Relé de terra'][i]}</button>`).join('')}</div><div class="man" style="margin-top:20px"><h2>${esc(s.t)}</h2>${S.man > 1 ? `<div class="note h">${ic('raio')}<p><b>Alta tensão.</b> Leitura de consulta. O app não oferece um guia passo a passo para estes ensaios.</p></div>` : ''}${S.man >= 3 ? `<div class="note h">${ic('alerta')}<p><b>Possível erro na fonte.</b> A seção 14 pede leitura mínima de 2 megaohms. A seção 15 diz que a leitura mínima “não deve exceder” 2 megaohms. Confira no documento original.</p></div>` : ''}${s.b.map(bl).join('')}<p class="src">${ic('doc')}<span>Tradução dos manuais EMD, a partir da página ${s.pdf} do PDF. O original tem trechos ilegíveis.</span></p></div>`;
+  el.innerHTML = `<div class="tabs" role="tablist">${MANUAL.map((x, i) => `<button role="tab" data-a="secao" data-n="${i}" aria-selected="${i === S.man}">${['8. Limpeza', '12. Inspeção', '14. Alta tensão', '14. Ensaios de motores', '15. Relé de terra'][i]}</button>`).join('')}</div><div class="man" style="margin-top:20px"><h2>${esc(s.t)}</h2>${S.man > 1 ? `<div class="note h">${ic('raio')}<p><b>Alta tensão.</b> Leitura de consulta. O app não oferece um guia passo a passo para estes ensaios.</p></div>` : ''}${S.man >= 3 ? `<div class="note h">${ic('alerta')}<p><b>Atenção ao original.</b> A seção 14 pede leitura mínima de 2 megaohms. A seção 15 diz que a leitura mínima “não deve exceder” 2 megaohms. Confira no documento original.</p></div>` : ''}${s.b.map(bl).join('')}<p class="src">${ic('doc')}<span>Tradução dos manuais EMD, a partir da página ${s.pdf} do PDF. O original tem trechos ilegíveis.</span></p></div>`;
 }
 
 /* ---------- administração ---------- */
@@ -387,7 +394,7 @@ const confirma = (b, t) => { if (certeza === b) { certeza = null; return true; }
 const A = {
   ir: d => { dlg.close(); if (d.v === 'inicio') S.f = vazio(); if (d.v === 'admin' && S.view === 'admin') S.ed = null; ir(d.v); },
   ex: d => { S.f = { ...vazio(), q: d.q }; pintar(true); }, zona: d => { S.f = { ...vazio(), zona: d.z }; pintar(true); }, cls: d => { S.f = { ...vazio(), cls: d.v }; ir('inicio'); },
-  limpar: () => { S.f = vazio(); pintar(true); }, mais: () => { S.f.lim += 40; lista(); }, msg: d => abrirMsg(+d.k), fechar: () => dlg.close(), abrir: d => iniciar(d.id),
+  limpar: () => { S.f = vazio(); pintar(true); }, mais: () => { S.f.lim += 40; lista(); }, msg: d => abrirMsg(+d.k), fechar: () => dlg.close(), abrir: d => iniciar(d.id, d.c),
   semarvore: d => { const m = d.k != null ? IDX[d.k] : null; dlg.close(); S.run = { semarv: true, fid: '', code: m?.c || '', titulo: m?.pt || d.t, sis: m?.cl || '', fonte: m ? `${m.arq || 'Lista de Mensagens de Tripulação EM2000 (planilha)'}, linha ${m.ln}` : 'Ocorrência fora da base', loco: '', causa: '', nota: '', conf: 'aberto', fim: 'i' }; ir('guia'); },
   autorizado: () => { lerCampos(); const r = S.run; r.path = []; r.naoaut = false; r.ini = Date.now(); chegar(FL[r.fid].root); },
   naoaut: () => { lerCampos(); const r = S.run; r.path = []; r.naoaut = true; r.cur = FL[r.fid].root; r.fim = 'i'; r.dur = 0; pintar(true); },
@@ -444,7 +451,7 @@ addEventListener('drop', e => { if ($('#drop')) { e.preventDefault(); $('#drop')
 addEventListener('hashchange', () => { const h = location.hash.slice(1); if (TELAS[h] && h !== S.view) { S.view = h; pintar(true); } });
 
 /* ---------- partida ---------- */
-let lidos = 0; const TOTAL = 820000;
+let lidos = 0; const TOTAL = 817382;
 async function carregar(p) {
   const r = await fetch('dados/' + p); if (!r.ok) throw Error(p + ' ' + r.status);
   const d = r.body.getReader(), c = []; for (;;) { const { done, value } = await d.read(); if (done) break; c.push(value); lidos += value.length; const b = $('#bootbar'); if (b) b.style.width = Math.min(100, lidos / TOTAL * 100) + '%'; }
@@ -463,7 +470,7 @@ async function banco() {
 async function partida(h) {
   dbPronto = banco();
   try {
-    const [f, m, l] = await Promise.all(['fluxos.json', 'mensagens.json', 'manual.json'].map(carregar));
+    const [f, m, l, x] = await Promise.all(['fluxos.json', 'mensagens.json', 'manual.json', 'indice.json'].map(carregar)); INDICE = x;
     BASE = f; MANUAL = l; MSGS = m.map(([c, pt, en, hw, tp, sk, cl, pr, rf, es, ln]) => ({ c, pt, en, hw, tp, sk, cl, pr, rf, es, ln }));
   } catch (e) { $('#bootmsg').textContent = 'A base de falhas não carregou. Recarregue a página.'; return console.error(e); }
   juntar(); const g = LS.get('dl-run', null); S.tec = g?.tec || ''; if (g?.run) S.run = g.run;
