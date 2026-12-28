@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Diagnóstico de locomotivas</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1a36bd">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231a36bd'/%3E%3Cpath d='M6 20v-8l5-3h4v4h11v7z' fill='%23fff'/%3E%3Ccircle cx='11' cy='23' r='2.5' fill='%23ff6a45'/%3E%3Ccircle cx='21' cy='23' r='2.5' fill='%23ff6a45'/%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@500;600;700&family=Instrument+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+<nav id="nav" aria-label="Seções"></nav>
+<main id="main" tabindex="-1"><div class="boot"><h1>Diagnóstico de locomotivas</h1><p id="bootmsg">Carregando a base de falhas…</p><div class="meter"><i id="bootbar"></i></div></div></main>
+</div>
+<dialog id="dlg" aria-label="Detalhes"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<template id="loco">
+<svg viewBox="0 0 1240 400" class="loco" role="group" aria-label="Locomotiva ilustrada: toque em um sistema para ver as mensagens">
+<defs>
+<linearGradient id="gB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d5dbf7"/></linearGradient>
+<linearGradient id="gD" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2f55"/><stop offset="1" stop-color="#141735"/></linearGradient>
+<linearGradient id="gG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9fd4ff"/><stop offset="1" stop-color="#3d63d8"/></linearGradient>
+<pattern id="pV" width="7" height="10" patternUnits="userSpaceOnUse"><rect width="7" height="10" fill="#8f9ad6"/><rect width="3" height="10" fill="#4a56a3"/></pattern>
+<pattern id="pH" width="10" height="7" patternUnits="userSpaceOnUse"><rect width="10" height="7" fill="#aab3e2"/><rect width="10" height="3" fill="#5a66b2"/></pattern>
+</defs>
+<circle cx="905" cy="170" r="150" fill="#ff6a45"/>
+<path d="M0 262 120 190 210 236 330 150 470 250 600 196 760 268 900 206 1040 262 1150 214 1240 250V330H0Z" fill="#1a36bd"/>
+<path d="M0 296 160 252 340 298 560 246 790 300 1010 258 1240 300V340H0Z" fill="#142a98"/>
+<rect y="334" width="1240" height="66" fill="#0e1f78"/>
+<g fill="#0a1657"><path id="ties" d="M0 356h1240v8H0z"/></g>
+<rect y="346" width="1240" height="6" fill="#c9d1f7"/>
+<ellipse cx="620" cy="352" rx="560" ry="9" fill="#081046" opacity=".6"/>
+<g id="z-truque" class="z" data-z="truque">
+</g>
+<path d="M452 292h330l-22 40H474z" fill="url(#gD)"/><path d="M462 298h310" stroke="#5a64a8" stroke-width="3"/>
+<rect x="60" y="276" width="1120" height="18" rx="3" fill="#232858"/><rect x="60" y="276" width="1120" height="5" fill="#ff6a45"/>
+<path d="M44 262h22v62l-22 8-10-8z" fill="#232858"/><path d="M1176 262h22l10 62-10 8-22-8z" fill="#232858"/>
+<g id="z-cabine" class="z" data-z="cabine">
+ <path d="M84 276V196q2-12 14-16l66-16V276z" fill="url(#gB)"/><path d="M84 276V236h80v40z" fill="#ff6a45"/>
+ <path d="M164 276V126q0-14 14-16l118-6v172z" fill="url(#gB)"/>
+ <path d="M172 128q1-7 8-8l22-2v44l-30 6z" fill="url(#gG)"/><rect x="216" y="122" width="54" height="40" rx="5" fill="url(#gG)"/><path d="M243 122v40" stroke="#1d2550" stroke-width="3"/>
+ <rect x="206" y="180" width="38" height="92" rx="3" fill="none" stroke="#a6b0de" stroke-width="3"/>
+ <rect x="184" y="98" width="56" height="13" rx="2" fill="#141735"/><text x="212" y="109" font-size="12" text-anchor="middle" fill="#fff" font-family="Saira Semi Condensed,sans-serif">EM2000</text>
+ <circle cx="96" cy="208" r="7" fill="#fff3d6"/><circle cx="96" cy="226" r="7" fill="#fff3d6"/>
+</g>
+<g id="z-tcc" class="z" data-z="tcc"><rect x="298" y="112" width="92" height="164" fill="url(#gB)"/><rect x="310" y="126" width="68" height="60" fill="url(#pH)"/><rect x="310" y="196" width="30" height="70" fill="none" stroke="#a6b0de" stroke-width="3"/><rect x="348" y="196" width="30" height="70" fill="none" stroke="#a6b0de" stroke-width="3"/></g>
+<g id="z-gabinete" class="z" data-z="gabinete"><rect x="392" y="112" width="74" height="164" fill="url(#gB)"/><rect x="404" y="178" width="50" height="88" fill="none" stroke="#a6b0de" stroke-width="3"/><path d="m433 192-14 28h11l-5 24 17-32h-11l6-20z" fill="#ff6a45"/></g>
+<g id="z-db" class="z" data-z="db"><path d="M392 112l12-26h152l12 26z" fill="#d5dbf7"/><path d="M412 92h136l8 16H404z" fill="url(#pV)"/></g>
+<g id="z-alternador" class="z" data-z="alternador"><rect x="468" y="112" width="102" height="164" fill="url(#gB)"/><circle cx="519" cy="196" r="36" fill="#a6b0de"/><circle cx="519" cy="196" r="26" fill="url(#gD)"/><path d="M519 172v48M495 196h48M502 179l34 34M536 179l-34 34" stroke="#7f8acb" stroke-width="3"/></g>
+<g id="z-motor" class="z" data-z="motor"><rect x="572" y="112" width="250" height="164" fill="url(#gB)"/><path d="M668 112v-22h54v22z" fill="#232858"/><g id="cyl"></g><rect x="588" y="206" width="218" height="54" rx="4" fill="url(#gD)"/><path d="M600 218h194M600 232h194M600 246h194" stroke="#4a5190" stroke-width="3"/></g>
+<g id="z-auxiliar" class="z" data-z="auxiliar"><rect x="824" y="112" width="96" height="164" fill="url(#gB)"/><rect x="838" y="130" width="68" height="44" rx="4" fill="url(#pH)"/><circle cx="872" cy="224" r="28" fill="#a6b0de"/><circle cx="872" cy="224" r="18" fill="url(#gD)"/></g>
+<g id="z-radiador"><path d="M922 276V104q0-10 10-10h178q14 0 18 14l18 60v108z" fill="url(#gB)"/><rect x="940" y="112" width="160" height="62" fill="url(#pV)"/><path d="M950 94l6-10h42l6 10zM1026 94l6-10h42l6 10z" fill="#232858"/></g>
+<g id="z-hep" class="z" data-z="hep"><rect x="940" y="188" width="190" height="80" rx="4" fill="url(#gD)"/><path d="M958 204h64v48h-64z" fill="#3a4180"/><circle cx="1060" cy="228" r="17" fill="#7f8acb"/><circle cx="1102" cy="228" r="17" fill="#7f8acb"/><path d="M1060 219v18M1051 228h18M1102 219v18M1093 228h18" stroke="#141735" stroke-width="3"/></g>
+<path d="M164 172h758" stroke="#2447e6" stroke-width="7"/>
+<path d="M300 240H1150M320 240v36M420 240v36M520 240v36M620 240v36M720 240v36M820 240v36M920 240v36M1020 240v36M1120 240v36" stroke="#fff" stroke-width="2.5" fill="none" opacity=".75"/>
+<g id="tags"></g>
+</svg>
+</template>
+<script src="planilha.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
