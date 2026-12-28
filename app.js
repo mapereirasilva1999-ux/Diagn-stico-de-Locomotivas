@@ -451,7 +451,7 @@ addEventListener('drop', e => { if ($('#drop')) { e.preventDefault(); $('#drop')
 addEventListener('hashchange', () => { const h = location.hash.slice(1); if (TELAS[h] && h !== S.view) { S.view = h; pintar(true); } });
 
 /* ---------- partida ---------- */
-let lidos = 0; const TOTAL = 817382;
+let lidos = 0; const TOTAL = 1176371;
 async function carregar(p) {
   const r = await fetch('dados/' + p); if (!r.ok) throw Error(p + ' ' + r.status);
   const d = r.body.getReader(), c = []; for (;;) { const { done, value } = await d.read(); if (done) break; c.push(value); lidos += value.length; const b = $('#bootbar'); if (b) b.style.width = Math.min(100, lidos / TOTAL * 100) + '%'; }
